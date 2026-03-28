@@ -31,14 +31,9 @@ const KEN_BURNS_DIRECTIONS = [
   "down-right",
 ];
 
-/**
- * Generates a Remotion slide configuration for a scene,
- * and passes through the audio URL + ASS subtitles for the video renderer.
- *
- * @param {Object} payload
- * @returns {Promise<{ slides: Array, audioUrl: string, assContent: string, audioDuration: number }>}
- */
+
 export async function getSlideConfiguration(payload) {
+
   const response = await client.chat.completions.create({
     model: "deepseek-ai/DeepSeek-V3.1",
     response_format: { type: "json_object" },
@@ -50,9 +45,10 @@ You are an expert AI video generator for faceless YouTube content using Remotion
 
 Task:
 - Generate a slide configuration using the provided scene_images and .ass subtitles.
-- Each image_url maps to a contiguous group of dialogue lines from the .ass file.
+- You must decide the duration of each image in the image based on the time frames as in the dialogue lines from the .ass file.
 - Use EXACTLY the number of images provided — no more, no less. Do NOT reuse images.
-- Compute "duration" as the sum of durations of the subtitle lines assigned to that image.
+- Duration of any image in the video must NEVER BE 0. instead of a slide to have duration =0, split the duration equally account to the length of the audio from the transcripted ass file
+- Basically just assign duration for each imagem based on the desicrription and time frame of the audio.
 - Select the best transition for each slide from ONLY these values:
   ${REMOTION_TRANSITIONS.join(", ")}
 - Select the best Ken Burns direction for each slide from ONLY these values:
@@ -68,11 +64,13 @@ Return ONLY a valid JSON object with a "slides" key containing an array:
   "slides": [
     {
       "image": "<image_url>",
-      "duration": <number in seconds>,
+      "duration": <number in seconds and must not be zero>,
       "transition": "<transition>",
       "kenBurns": { "direction": "<direction>", "intensity": <number> }
+      
     }
-  ]
+  ],
+  "ass_duration":<duration from the ass content you reviewws"
 }
 `,
       },
@@ -105,11 +103,16 @@ ${payload.ass_content}
   });
 
   let slides = [];
-
+  let ass_duration
   try {
     const parsed = JSON.parse(response.choices[0].message.content || "{}");
     const rawSlides = Array.isArray(parsed.slides) ? parsed.slides : [];
+    ass_duration = Number( parsed.ass_duration)
+    
 
+   console.log("This is the parsed")
+   console.log(parsed)
+   console.log(ass_duration)
     slides = rawSlides.map((slide) => ({
       ...slide,
       kenBurns: {
@@ -133,6 +136,6 @@ ${payload.ass_content}
     slides,
     audioUrl: payload.scene_audio_url,
     assContent: payload.ass_content,
-    audioDuration: payload.scene_audio_duration,
+    audioDuration: ass_duration
   };
 }

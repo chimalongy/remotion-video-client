@@ -17,13 +17,13 @@ export default function HomePage() {
           "Content-Type": "application/json",
         },
         body: JSON.stringify({
-          title: "Every body say: Jesus, Lord!",
-          backgroundColor: "orange",
-          storyId:"5b63d337-9daa-4356-966b-2db92cd2edf4"
+          storyId:"5b63d337-9daa-4356-966b-2db92cd2edf4",
+          video_service_url:"https://5000-firebase-video-service-1772694496743.cluster-fbfjltn375c6wqxlhoehbz44sk.cloudworkstations.dev/generate-video"
         }),
       });
 
       const data = await res.json();
+      console.log(data)
 
       if (data.success) {
         setVideoUrl(data.videoUrl);

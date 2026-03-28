@@ -5,6 +5,15 @@ import fs from "fs";
 import path from "path";
 import axios from "axios";
 import { getSlideConfiguration } from "@/app/lib/utils/getSlideConfiguration";
+import { LambdaClient, InvokeCommand } from "@aws-sdk/client-lambda";
+
+const lambdaClient = new LambdaClient({
+  region: "us-east-1",
+  credentials: {
+    accessKeyId: process.env.AWS_ACCESS_KEY_ID,
+    secretAccessKey: process.env.AWS_SECRET_ACCESS_KEY,
+  },
+});
 
 const temp_audio_download_path = path.join(process.cwd(), "temp_audio_files");
 
@@ -155,28 +164,47 @@ export async function POST(request) {
 
     const scene_frame_upload_destination = `generated/video-frames/${safeTitle}/scenes/${scene1.sceneNumber}.mp4`;
 
-    // ── Send to Remotion video service using axios with long timeout ─────────
-    const videoServiceResponse = await axios.post(
-      "https://remotion-video-service.onrender.com/generate-video",
-      {
-        scene_frame_upload_destination,
-        slides,
-        audioUrl,
-        assContent: subtitles,
-        audioDuration,
-        backgroundColor: "black",
-        fps: 30,
-      },
-      { timeout: 180000 } // 3 minutes
+    // ── Invoke Lambda directly (no API Gateway timeout limit) ────────────────
+    const command = new InvokeCommand({
+      FunctionName: "video-generation-handler",
+      Payload: Buffer.from(
+        JSON.stringify({
+          body: JSON.stringify({
+            scene_frame_upload_destination,
+            slides,
+            audioUrl,
+            assContent: subtitles,
+            audioDuration,
+            backgroundColor: "black",
+            fps: 30,
+          }),
+        })
+      ),
+    });
+
+    console.log("Invoking Lambda...");
+    const lambdaResponse = await lambdaClient.send(command);
+
+    const responsePayload = JSON.parse(
+      Buffer.from(lambdaResponse.Payload).toString()
     );
 
-    const data = videoServiceResponse.data;
+    // Check for Lambda-level errors (e.g. crash, timeout)
+    if (lambdaResponse.FunctionError) {
+      console.error("Lambda function error:", responsePayload);
+      return NextResponse.json(
+        { success: false, error: responsePayload.errorMessage ?? "Lambda error" },
+        { status: 500 }
+      );
+    }
+
+    const data = JSON.parse(responsePayload.body);
 
     return NextResponse.json(data);
   } catch (error) {
     console.error("Error in API route:", error);
     return NextResponse.json(
-      { success: false, error: "Internal Server Error" },
+      { success: false, error: error.message ?? "Internal Server Error" },
       { status: 500 }
     );
   }
